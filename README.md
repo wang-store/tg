@@ -1,7 +1,7 @@
 # Smart Android
 
-Smart is an unofficial Telegram client based on [Telegram for Android](https://github.com/DrKLO/Telegram), licensed under GPL-2.0-or-later (see the upstream license).
+Smart is an unofficial Telegram client based on [Telegram for Android](https://github.com/DrKLO/Telegram) under its upstream GPL license.
 
-The build uses Telegram Android 13.3.1 at commit `5fc363df8fdccbe9bf636a4be1a958c2832f3cd5` and the Smart source changes in this repository.
+The complete source is the upstream commit `5fc363df8fdccbe9bf636a4be1a958c2832f3cd5` (including recursive submodules), plus `smart-source.patch` in this repository. The Actions workflow reconstructs that source and compiles the standalone ARM64 APK.
 
-The public CI artifact is a build check and does not include local Telegram or Firebase credentials. A production install requires your own client configuration and release signature.
+Download `Smart-arm64-ci-test` from a successful run in [Actions](https://github.com/wang-store/tg/actions). The public APK is a build check with placeholder Telegram credentials and an ephemeral signing key. Production use requires your own Telegram API credentials, Firebase client configuration, and signing key.
