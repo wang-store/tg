@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: smart-release
+  group: smart-release-signed
   cancel-in-progress: false
 
 jobs:
