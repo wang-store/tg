@@ -1,0 +1,1 @@
+Build the configured Smart ARM64 release for encrypted export and local signing.
