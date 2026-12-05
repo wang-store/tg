@@ -1,1 +1,1 @@
-Build the configured Smart ARM64 release for encrypted export and local signing.
+Build and sign Smart ARM64 with the existing release certificate. Upload the encrypted APK.
