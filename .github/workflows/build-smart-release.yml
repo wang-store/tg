@@ -1,4 +1,4 @@
-name: Build Smart release for local signing
+name: Build and sign Smart release
 
 on:
   push:
@@ -86,9 +86,49 @@ jobs:
           bash ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone \
             -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
             --no-daemon --console=plain --max-workers=4
+      - name: Sign using the existing Smart release key
+        env:
+          SMART_RELEASE_SIGNING: ${{ secrets.SMART_RELEASE_SIGNING }}
+          EXPECTED_SIGNER_SHA256: ab8d3add51d0678ca92c17025e67347ff5190953463375bc2bb053d464babe67
+        run: |
+          umask 077
+          signing_dir="$(mktemp -d)"
+          trap 'rm -f -- "$signing_dir/key.p12" "$signing_dir/store-pass" "$signing_dir/key-pass" "$signing_dir/alias"; rmdir -- "$signing_dir"' EXIT
+          export SMART_SIGNING_DIR="$signing_dir"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const path = require('node:path');
+          let signing;
+          try {
+            signing = JSON.parse(process.env.SMART_RELEASE_SIGNING ?? '');
+          } catch {
+            throw Error('SMART_RELEASE_SIGNING repository secret is required');
+          }
+          if (!signing.store || !signing.storePassword || !signing.keyPassword || !/^[A-Za-z0-9_.-]+$/.test(signing.keyAlias)) {
+            throw Error('Invalid Smart release signing configuration');
+          }
+          for (const value of [signing.storePassword, signing.keyPassword]) {
+            if (/[\r\n]/.test(value)) throw Error('Invalid signing password format');
+            console.log('::add-mask::' + value);
+          }
+          const dir = process.env.SMART_SIGNING_DIR;
+          fs.writeFileSync(path.join(dir, 'key.p12'), Buffer.from(signing.store, 'base64'));
+          fs.writeFileSync(path.join(dir, 'store-pass'), signing.storePassword + '\n');
+          fs.writeFileSync(path.join(dir, 'key-pass'), signing.keyPassword + '\n');
+          fs.writeFileSync(path.join(dir, 'alias'), signing.keyAlias + '\n');
+          NODE
+          unset SMART_RELEASE_SIGNING
+          tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
+          input=Telegram-Android/TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
+          output="$RUNNER_TEMP/Smart-arm64-release.apk"
+          "$tools/apksigner" sign --ks "$signing_dir/key.p12" --ks-key-alias "$(cat "$signing_dir/alias")" \
+            --ks-pass "file:$signing_dir/store-pass" --key-pass "file:$signing_dir/key-pass" --out "$output" "$input"
+          signer="$("$tools/apksigner" verify --print-certs "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')"
+          test "$signer" = "$EXPECTED_SIGNER_SHA256"
+          "$tools/zipalign" -c -P 16 4 "$output"
       - name: Verify and stage APK
         run: |
-          apk=Telegram-Android/TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
+          apk="$RUNNER_TEMP/Smart-arm64-release.apk"
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
