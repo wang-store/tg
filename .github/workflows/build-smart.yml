@@ -18,10 +18,11 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
+      - uses: android-actions/setup-android@v3
       - name: Install Android build tools
         run: |
           sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
@@ -50,7 +51,7 @@ jobs:
       - name: Verify and stage APK
         run: |
           apk=Telegram-Android/TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
-          tools="$ANDROID_SDK_ROOT/build-tools/36.0.0"
+          tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           grep -F "package: name='com.smart.client'" "$RUNNER_TEMP/apk-badging.txt"
