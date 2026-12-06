@@ -1,1 +1,1 @@
-Build and sign Smart ARM64 with the existing release certificate. Upload the encrypted APK.
+Build Smart R17 ARM64 from the current patch and sign with the existing release key. Upload the encrypted APK.
