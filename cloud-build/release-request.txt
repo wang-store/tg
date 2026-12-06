@@ -1,1 +1,2 @@
 Build Smart R17 ARM64 from the current patch and sign with the existing release key. Upload the encrypted APK.
+Verify the shared Gradle dependency and native compiler caches in the signed release workflow.
