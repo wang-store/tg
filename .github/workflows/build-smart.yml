@@ -14,7 +14,6 @@ jobs:
     timeout-minutes: 90
     env:
       TELEGRAM_COMMIT: 5fc363df8fdccbe9bf636a4be1a958c2832f3cd5
-      CCACHE_DIR: ${{ runner.temp }}/smart-ccache
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 1G
@@ -50,6 +49,7 @@ jobs:
             sudo apt-get update
             sudo apt-get install -y ccache
           fi
+          echo "CCACHE_DIR=$RUNNER_TEMP/smart-ccache" >> "$GITHUB_ENV"
           ccache --version
       # The release workflow restores caches populated by the disposable CI build.
       # Cache only dependencies and native compiler objects. Keep private/ and build outputs out.
