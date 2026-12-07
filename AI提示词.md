@@ -13,7 +13,7 @@
 ## GitHub 上修改与构建
 
 - 在源码中查找入口并直接修改相应 Java、C++、资源或 Gradle 文件。保留上游布局和接口。若需要升级，记录新上游提交和子模块，先确认上游基线能构建，再逐项移植和验证，解决本清单涉及的行为回归。旧补丁方案只用于查历史。
-- 发布工作流为 `.github/workflows/build-smart-release.yml`。可在 `main` 手动运行，源码变更合入 `main` 时也可触发。先用临时配置和临时证书完成预编译，缓存 Android SDK 工具包、Gradle 依赖与原生 ccache。预编译成功并保存缓存后，正式任务还原同版本缓存，读取实际 Telegram 与 Firebase 客户端配置，然后用原 Smart 密钥签名。Android SDK 缓存键应匹配 SDK、Build Tools、两版 NDK 和 CMake，Gradle 键覆盖构建脚本和 Wrapper，ccache 键跟随原生源码树与工具链。配置和签名材料不进入缓存。依赖版本变化时更新键并由预编译生成新缓存。
+- 发布工作流为 `.github/workflows/build-smart-release.yml`。可在 `main` 手动运行，源码变更合入 `main` 时也可触发。先恢复 Android SDK、Gradle 依赖和原生 ccache。SDK 和 Gradle 依赖命中精确缓存且有同工具链的原生缓存可用时，跳过预编译，直接读取实际 Telegram 与 Firebase 客户端配置构建，再用原 Smart 密钥签名。缺少这些缓存时，先用临时配置和临时证书预编译，并在载入实际配置前保存缺失的缓存。Java、布局和普通资源改动不改变依赖键；原生文件改动可恢复同工具链下最近的 ccache，由 ccache 判断哪些编译对象可复用。Android SDK 缓存键应匹配 SDK、Build Tools、两版 NDK 和 CMake，Gradle 键覆盖构建脚本和 Wrapper，ccache 键跟随原生源码树与工具链。配置和签名材料不进入缓存。依赖版本变化时更新键并由预编译生成新缓存。
 - 正式任务核对原签名、包名、版本、ARM64 ABI 和 16 KB ZIP 对齐。公开 Actions 保留加密产物 `Smart-arm64-encrypted-release`。用授权机器已有的私钥解密并校验 APK，再复制到 `D:\tg\output`。密钥和用户的实际客户端配置始终留在 Secrets 或本机私有目录。仅按当前任务授权推送、触发构建或测试设备。
 - 对不同修改列出实际改过的文件和原因。把源码检查、模拟测试、打包验签、真机实测区分开。涉及本机配置的输出只写是否存在和通过，避免读取登录验证码、两步验证密码及会话内容。
 
