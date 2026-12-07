@@ -1,0 +1,33 @@
+import groovy.json.JsonSlurper
+
+// Keep local configuration outside the repository; otherwise try the source's standalone preset.
+def localFirebase = rootProject.file('../private/google-services.json')
+def sourceFirebase = project.file('google-services.json')
+def firebaseFile = localFirebase.exists() ? localFirebase : sourceFirebase
+if (!firebaseFile.exists()) throw new GradleException('Firebase client configuration file is missing')
+def firebaseJson = new JsonSlurper().parse(firebaseFile)
+if (firebaseJson.type == 'service_account' || firebaseJson.private_key) {
+    throw new GradleException('A server private key is not an Android Firebase client configuration')
+}
+def firebasePackage = localFirebase.exists() ? APP_PACKAGE.toString() : 'org.telegram.messenger.web'
+def firebaseClient = firebaseJson.client?.find { it.client_info?.android_client_info?.package_name == firebasePackage }
+if (firebaseClient == null) throw new GradleException('Firebase configuration has no matching Android client')
+def firebaseValues = [
+    google_app_id: firebaseClient.client_info?.mobilesdk_app_id,
+    gcm_defaultSenderId: firebaseJson.project_info?.project_number,
+    google_api_key: firebaseClient.api_key?.find { it.current_key }?.current_key,
+    project_id: firebaseJson.project_info?.project_id,
+]
+if (firebaseValues.values().any { !(it instanceof String) || it.isEmpty() }) {
+    throw new GradleException('Firebase client configuration is incomplete')
+}
+if (!firebaseValues.google_app_id.startsWith('1:') || !firebaseValues.google_app_id.contains(':android:')) {
+    throw new GradleException('Firebase application ID must identify an Android application')
+}
+if (firebaseJson.project_info.firebase_url) firebaseValues.firebase_database_url = firebaseJson.project_info.firebase_url
+if (firebaseJson.project_info.storage_bucket) firebaseValues.google_storage_bucket = firebaseJson.project_info.storage_bucket
+android.defaultConfig {
+    firebaseValues.each { name, value -> resValue 'string', name, value }
+    resValue 'string', 'smart_fcm_source', localFirebase.exists() ? 'private' : 'upstream'
+}
+// These public client identifiers enable token acquisition; delivery still requires a valid sender.

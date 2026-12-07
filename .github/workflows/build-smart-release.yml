@@ -3,22 +3,23 @@ name: Build and sign Smart release
 on:
   push:
     branches: [main]
-    paths: ['cloud-build/release-request.txt']
+    paths-ignore:
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
-  group: smart-release-signed
+  group: smart-release-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
-  build:
+  warm-cache:
+    name: Compile and populate build caches
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
-      TELEGRAM_COMMIT: 5fc363df8fdccbe9bf636a4be1a958c2832f3cd5
       CCACHE_BASEDIR: ${{ github.workspace }}
       CCACHE_COMPILERCHECK: content
       CCACHE_MAXSIZE: 1G
@@ -36,18 +37,34 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
+      - name: Resolve Android SDK location
+        id: sdk
+        run: echo "root=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" >> "$GITHUB_OUTPUT"
+      - name: Restore Android SDK packages
+        uses: actions/cache@v5
+        with:
+          path: |
+            ${{ steps.sdk.outputs.root }}/platforms/android-36
+            ${{ steps.sdk.outputs.root }}/build-tools/36.0.0
+            ${{ steps.sdk.outputs.root }}/ndk/27.2.12479018
+            ${{ steps.sdk.outputs.root }}/ndk/28.2.13676358
+            ${{ steps.sdk.outputs.root }}/cmake/3.22.1
+          key: smart-sdk-v2-${{ runner.os }}-${{ runner.arch }}-api36-bt36.0.0-ndk27.2.12479018-ndk28.2.13676358-cmake3.22.1
       - name: Install Android build tools
         run: |
-          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'cmake;3.22.1'
-      - name: Reconstruct Smart source
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Fetch pinned source dependencies
         run: |
-          git init Telegram-Android
-          git -C Telegram-Android remote add origin https://github.com/DrKLO/Telegram.git
-          git -C Telegram-Android fetch --depth=1 origin "$TELEGRAM_COMMIT"
-          git -C Telegram-Android checkout --detach FETCH_HEAD
-          git -C Telegram-Android apply --check "$GITHUB_WORKSPACE/smart-source.patch"
-          git -C Telegram-Android apply "$GITHUB_WORKSPACE/smart-source.patch"
-          git -C Telegram-Android -c protocol.version=2 submodule update --init --recursive --depth=1 --jobs=4
+          git submodule sync --recursive
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 submodule update --init --recursive --depth=1 --jobs=4; then exit 0; fi
+            sleep "$((attempt * 5))"
+          done
+          exit 1
+      - name: Identify native inputs
+        id: native
+        run: |
+          echo "tree=$(git rev-parse HEAD:TMessagesProj/jni)-$(git rev-parse HEAD:TMessagesProj_Modules)" >> "$GITHUB_OUTPUT"
       - name: Prepare native compiler cache
         run: |
           if ! command -v ccache >/dev/null; then
@@ -56,7 +73,106 @@ jobs:
           fi
           echo "CCACHE_DIR=$RUNNER_TEMP/smart-ccache" >> "$GITHUB_ENV"
           ccache --version
-      # The release workflow restores caches populated by the disposable CI build.
+      # Cache only dependencies and native compiler objects. Keep private/ and build outputs out.
+      - name: Restore Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: smart-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/build.gradle*', '**/settings.gradle*', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'buildSrc/src/**', 'TMessagesProj_AppStandalone/smart-firebase.gradle') }}
+          restore-keys: |
+            smart-gradle-v2-${{ runner.os }}-${{ runner.arch }}-
+      - name: Restore native compiler objects
+        uses: actions/cache@v5
+        with:
+          path: ${{ env.CCACHE_DIR }}
+          key: smart-ccache-v2-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-${{ steps.native.outputs.tree }}
+          restore-keys: |
+            smart-ccache-v2-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-
+      - name: Create disposable build configuration
+        run: |
+          umask 077
+          mkdir -p ../private
+          printf 'API_ID=1\nAPI_HASH=00000000000000000000000000000000\n' > ../private/telegram-api.properties
+          printf '%s\n' '{"project_info":{"project_id":"smart-ci-placeholder","project_number":"100000000000"},"client":[{"client_info":{"mobilesdk_app_id":"1:100000000000:android:0000000000000000","android_client_info":{"package_name":"com.smart.client"}},"api_key":[{"current_key":"synthetic-ci-placeholder"}]}]}' > ../private/google-services.json
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore ../private/ci-build.p12 -storepass ci-only-password -alias ci -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Smart CI Test'
+          printf 'STORE_FILE=ci-build.p12\nSTORE_PASSWORD=ci-only-password\nKEY_ALIAS=ci\nKEY_PASSWORD=ci-only-password\n' > ../private/signing.properties
+      - name: Compile ARM64 APK
+        run: |
+          bash ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone \
+            -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
+            --no-daemon --console=plain --max-workers=4
+      - name: Report native compiler cache statistics
+        run: ccache --show-stats
+      - name: Verify and stage APK
+        run: |
+          apk=TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
+          tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
+          grep -F "package: name='com.smart.client'" "$RUNNER_TEMP/apk-badging.txt"
+          grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$RUNNER_TEMP/apk-badging.txt"
+  release:
+    name: Build and sign release APK
+    needs: warm-cache
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_COMPILERCHECK: content
+      CCACHE_MAXSIZE: 1G
+      CMAKE_C_COMPILER_LAUNCHER: ccache
+      CMAKE_CXX_COMPILER_LAUNCHER: ccache
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Resolve Android SDK location
+        id: sdk
+        run: echo "root=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" >> "$GITHUB_OUTPUT"
+      - name: Restore Android SDK packages
+        uses: actions/cache/restore@v5
+        with:
+          path: |
+            ${{ steps.sdk.outputs.root }}/platforms/android-36
+            ${{ steps.sdk.outputs.root }}/build-tools/36.0.0
+            ${{ steps.sdk.outputs.root }}/ndk/27.2.12479018
+            ${{ steps.sdk.outputs.root }}/ndk/28.2.13676358
+            ${{ steps.sdk.outputs.root }}/cmake/3.22.1
+          key: smart-sdk-v2-${{ runner.os }}-${{ runner.arch }}-api36-bt36.0.0-ndk27.2.12479018-ndk28.2.13676358-cmake3.22.1
+      - name: Install Android build tools
+        run: |
+          sdkmanager --install 'platforms;android-36' 'build-tools;36.0.0' 'ndk;27.2.12479018' 'ndk;28.2.13676358' 'cmake;3.22.1'
+      - name: Fetch pinned source dependencies
+        run: |
+          git submodule sync --recursive
+          for attempt in 1 2 3; do
+            if git -c http.version=HTTP/1.1 submodule update --init --recursive --depth=1 --jobs=4; then exit 0; fi
+            sleep "$((attempt * 5))"
+          done
+          exit 1
+      - name: Identify native inputs
+        id: native
+        run: |
+          echo "tree=$(git rev-parse HEAD:TMessagesProj/jni)-$(git rev-parse HEAD:TMessagesProj_Modules)" >> "$GITHUB_OUTPUT"
+      - name: Prepare native compiler cache
+        run: |
+          if ! command -v ccache >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ccache
+          fi
+          echo "CCACHE_DIR=$RUNNER_TEMP/smart-ccache" >> "$GITHUB_ENV"
+          ccache --version
       # Cache only dependencies and native compiler objects. Keep private/ and build outputs out.
       - name: Restore Gradle dependencies
         uses: actions/cache/restore@v5
@@ -64,22 +180,22 @@ jobs:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
-          key: smart-gradle-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('Telegram-Android/**/build.gradle*', 'Telegram-Android/settings.gradle*', 'Telegram-Android/gradle.properties', 'Telegram-Android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: smart-gradle-v2-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/build.gradle*', '**/settings.gradle*', 'gradle.properties', 'gradle/wrapper/gradle-wrapper.properties', 'buildSrc/src/**', 'TMessagesProj_AppStandalone/smart-firebase.gradle') }}
           restore-keys: |
-            smart-gradle-v1-${{ runner.os }}-${{ runner.arch }}-
+            smart-gradle-v2-${{ runner.os }}-${{ runner.arch }}-
       - name: Restore native compiler objects
         uses: actions/cache/restore@v5
         with:
           path: ${{ env.CCACHE_DIR }}
-          key: smart-ccache-v1-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-${{ env.TELEGRAM_COMMIT }}-${{ hashFiles('smart-source.patch') }}
+          key: smart-ccache-v2-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-${{ steps.native.outputs.tree }}
           restore-keys: |
-            smart-ccache-v1-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-${{ env.TELEGRAM_COMMIT }}-
+            smart-ccache-v2-${{ runner.os }}-${{ runner.arch }}-ndk27.2.12479018-
       - name: Load release client configuration
         env:
           SMART_CLOUD_CONFIG: ${{ secrets.SMART_CLOUD_CONFIG }}
         run: |
           umask 077
-          mkdir -p private
+          mkdir -p ../private
           node <<'NODE'
           const fs = require('node:fs');
           const encoded = process.env.SMART_CLOUD_CONFIG;
@@ -106,13 +222,12 @@ jobs:
           }
           console.log('::add-mask::' + hash[1]);
           console.log('::add-mask::' + client.api_key[0].current_key);
-          fs.writeFileSync('private/telegram-api.properties', telegram);
-          fs.writeFileSync('private/google-services.json', firebase);
+          fs.writeFileSync('../private/telegram-api.properties', telegram);
+          fs.writeFileSync('../private/google-services.json', firebase);
           NODE
-          keytool -genkeypair -noprompt -storetype PKCS12 -keystore private/ci-build.p12 -storepass ci-only-password -alias ci -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Smart Temporary Build'
-          printf 'STORE_FILE=ci-build.p12\nSTORE_PASSWORD=ci-only-password\nKEY_ALIAS=ci\nKEY_PASSWORD=ci-only-password\n' > private/signing.properties
+          keytool -genkeypair -noprompt -storetype PKCS12 -keystore ../private/ci-build.p12 -storepass ci-only-password -alias ci -keyalg RSA -keysize 2048 -validity 30 -dname 'CN=Smart Temporary Build'
+          printf 'STORE_FILE=ci-build.p12\nSTORE_PASSWORD=ci-only-password\nKEY_ALIAS=ci\nKEY_PASSWORD=ci-only-password\n' > ../private/signing.properties
       - name: Compile ARM64 APK
-        working-directory: Telegram-Android
         run: |
           bash ./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone \
             -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
@@ -152,7 +267,7 @@ jobs:
           NODE
           unset SMART_RELEASE_SIGNING
           tools="${ANDROID_SDK_ROOT:-$ANDROID_HOME}/build-tools/36.0.0"
-          input=Telegram-Android/TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
+          input=TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk
           output="$RUNNER_TEMP/Smart-arm64-release.apk"
           "$tools/apksigner" sign --ks "$signing_dir/key.p12" --ks-key-alias "$(cat "$signing_dir/alias")" \
             --ks-pass "file:$signing_dir/store-pass" --key-pass "file:$signing_dir/key-pass" --out "$output" "$input"
@@ -166,6 +281,7 @@ jobs:
           "$tools/apksigner" verify "$apk"
           "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/apk-badging.txt"
           grep -F "package: name='com.smart.client'" "$RUNNER_TEMP/apk-badging.txt"
+          awk -F= '$1=="APP_VERSION_NAME" {print $2}' gradle.properties | grep -Fx "$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/apk-badging.txt")"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$RUNNER_TEMP/apk-badging.txt"
           mkdir -p dist
           export SMART_APK="$apk"

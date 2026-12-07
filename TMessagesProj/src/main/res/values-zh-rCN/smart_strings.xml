@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="SmartClientDescription">非官方 Telegram 客户端</string>
+    <string name="SmartEnterTelegram">进入 Telegram</string>
+    <string name="SmartQrLogin">使用二维码登录</string>
+    <string name="SmartQrInstructions">使用已登录的 Telegram 扫描并确认授权。二维码过期后会自动刷新。</string>
+    <string name="SmartQrConnecting">正在连接…</string>
+    <string name="SmartQrRefresh">刷新二维码</string>
+    <string name="SmartQrExpires">二维码将在 %1$d 秒后过期。</string>
+    <string name="SmartQrRetry">二维码登录未完成，将在 %1$d 秒后重试。</string>
+    <string name="SmartWebProxyPathHint">支持带路径的域名，例如 abc.com/tgws。请直接输入域名和路径，不要添加 https://。</string>
+    <string name="SmartQrApiError">应用 API 配置被拒绝，请检查本机的应用配置。</string>
+    <string name="SmartQrOpenFailedTitle">无法打开二维码登录</string>
+    <string name="SmartQrOpenFailedMessage">二维码窗口未能打开。请复制诊断信息，以便定位问题。</string>
+    <string name="SmartQrCopyDiagnostics">复制诊断信息</string>
+    <string name="SmartPushStatusTitle">推送状态</string>
+    <string name="SmartPushYes">是</string>
+    <string name="SmartPushNo">否</string>
+    <string name="SmartPushConfiguration">已加载 Firebase 配置</string>
+    <string name="SmartPushGoogleServices">Google Play 服务可用</string>
+    <string name="SmartPushNotificationPermission">系统允许通知</string>
+    <string name="SmartPushToken">已取得 FCM 令牌</string>
+    <string name="SmartPushDeviceRegistration">Telegram 设备注册成功</string>
+    <string name="SmartPushLastSignal">最近 FCM 信号</string>
+    <string name="SmartPushNoSignal">尚未收到</string>
+    <string name="SmartPushDeliveryNote">取得令牌和注册设备不代表通知已送达，还需实际测试后台消息。</string>
+    <string name="SmartPushRetry">重试获取并注册令牌</string>
+    <string name="SmartPushLastNotification">最近通知提交结果</string>
+</resources>

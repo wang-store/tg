@@ -1,0 +1,6 @@
+<resources>
+    <style name="SmartWelcomeTheme" parent="SmartWelcomeBase">
+        <item name="android:windowSplashScreenBackground">#101114</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/smart_logo_adaptive</item>
+    </style>
+</resources>

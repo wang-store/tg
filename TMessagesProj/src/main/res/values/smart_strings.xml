@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="SmartClientDescription">Unofficial Telegram client</string>
+    <string name="SmartEnterTelegram">Enter Telegram</string>
+    <string name="SmartQrLogin">Log in with QR code</string>
+    <string name="SmartQrInstructions">Use an already signed-in Telegram app to scan and approve. QR codes refresh automatically when they expire.</string>
+    <string name="SmartQrConnecting">Connecting…</string>
+    <string name="SmartQrRefresh">Refresh QR code</string>
+    <string name="SmartQrExpires">QR code expires in %1$d seconds.</string>
+    <string name="SmartQrRetry">Could not complete QR login. Retrying in %1$d seconds.</string>
+    <string name="SmartWebProxyPathHint">Domain paths are supported, for example abc.com/tgws. Enter the domain and path without https://.</string>
+    <string name="SmartServiceUnavailable">this service is temporarily unavailable in your region.
+If you need assistance, please contact us—we will be happy to help.</string>
+    <string name="SmartQrApiError">Application API credentials were rejected. Check the local application configuration.</string>
+    <string name="SmartRegionUnavailable" translatable="false">this service is temporarily unavailable in your region.</string>
+    <string name="SmartContactAssistance" translatable="false">If you need assistance, please contact us—we will be happy to help.</string>
+    <string name="SmartConnectionLoading" translatable="false">Connecting</string>
+    <string name="SmartNodeUnavailable" translatable="false">Unable to connect to the node server</string>
+    <string name="SmartCopyright" translatable="false">© Smart · All rights reserved.</string>
+    <string name="SmartQrOpenFailedTitle">Could not open QR login</string>
+    <string name="SmartQrOpenFailedMessage">The QR login window could not be opened. Copy the diagnostic information so this problem can be investigated.</string>
+    <string name="SmartQrCopyDiagnostics">Copy diagnostic information</string>
+    <string name="SmartPushStatusTitle">Push status</string>
+    <string name="SmartPushYes">Yes</string>
+    <string name="SmartPushNo">No</string>
+    <string name="SmartPushConfiguration">Firebase configuration</string>
+    <string name="SmartPushGoogleServices">Google Play services</string>
+    <string name="SmartPushNotificationPermission">Notifications allowed</string>
+    <string name="SmartPushToken">FCM token obtained</string>
+    <string name="SmartPushDeviceRegistration">Telegram device registration</string>
+    <string name="SmartPushLastSignal">Last FCM signal</string>
+    <string name="SmartPushNoSignal">Not received yet</string>
+    <string name="SmartPushDeliveryNote">Token acquisition and device registration do not confirm notification delivery. Background delivery must be tested.</string>
+    <string name="SmartPushRetry">Retry token registration</string>
+    <string name="SmartPushLastNotification">Last notification submission</string>
+</resources>

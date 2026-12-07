@@ -1,15 +1,21 @@
-# 从最新 Telegram Android 稳定源码重建 Smart
+# Smart Android 源码维护与云端构建提示词
 
-把下面的要求当作执行任务。交付修改后的 Android 源码和用原 Smart 密钥签名的 ARM64 APK。现有行为以本地 Smart R17 为参考，涵盖 R16 及以前的改动。先核对最新稳定上游的源码和实际构建要求，再按功能移植。旧代码的类名和文件名可作为查找线索。
+把下面的要求当作执行任务。默认在 `wang-store/tg` 的 `main` 源码上直接修改。先理解现有实现并保持可覆盖安装，交付变更说明、验证结果及用原 Smart 密钥签名的 ARM64 APK。只有我指定升级上游时才更换 Telegram 基线。
 
-## 工作目录和升级约束
+## 当前基线与工作目录
 
-- 上游为官方 `DrKLO/Telegram`。从官方仓库核对最新稳定标签、提交及其子模块。用独立检出保留现有 Smart 源码，并先编译上游基线。记录上游标签、提交和构建要求。保留上游许可证及署名。
-- Windows 项目根目录为 `D:\tg`。现有源码在 `D:\tg\Telegram-Android`，便携开发环境与缓存放 `D:\tg\tools`，私有输入放 `D:\tg\private`，成品放 `D:\tg\output`。将 JDK、SDK、NDK、CMake、Gradle、构建缓存及临时文件留在 D 盘。只设置当前构建进程的环境变量。开发工具由我决定何时清理。
-- 应用显示名称统一为 **Smart**，可覆盖安装的发行包固定为 `com.smart.client`。保持现有签名证书及 Android 会话数据。按新上游选择合理的实际 APK `versionCode`，至少能覆盖当前发行的 73469，并检查 ABI 与设备兼容性。Java 源码包命名沿用上游。
-- Telegram API 使用 `D:\tg\private\telegram-api.properties` 中我自己的 API 配置，签名使用 `D:\tg\private\signing.properties` 及其引用的原 keystore。用程序读取配置，输出只报告是否存在、是否匹配及证书指纹。不要公开配置值、验证码、两步验证密码、会话文件、签名密钥或令牌。缺少必须输入时说明具体文件。
-- 本地参考版本为 `Smart-13.3.1-arm64-r16-icon.apk`。外部链接版本为 `Smart-13.3.1-arm64-r17-links.apk`。当前用 `:TMessagesProj_AppStandalone:assembleAfatStandalone` 构建并限制 `arm64-v8a`，参考脚本是 `D:\tg\build-smart.ps1`。JDK 17、Gradle 8.13、SDK 36、NDK 27.2.12479018 是当时的配置。新上游以其实际兼容要求为准。确保发行 APK 可常规安装，签名通过，且符合构建所需的 ZIP 对齐。
-- 如我明确要求 GitHub Actions 构建，沿用项目已有的云签名方案，从 Secrets 注入 Android Firebase 客户端配置、API 与原签名材料。核对下载产物的签名、包名、版本及架构。将私钥和配置排除出 Git、日志与公开产物。仅在我要求时推送或触发云构建。
+- 当前版本为 **Smart 13.4.4 ARM64**，包名 `com.smart.client`、APK 版本代码 `74079`，源版本代码 `7407`。从官方 `TelegramMessenger/Telegram-Android` 提交 `7606ec2c479e52973bb7f6bee76ce30dfa925370` 移植 R17 的行为。保留官方许可证和署名。每项 Smart 移植涉及的 84 个文件及用途见 [移植改动清单](Smart-13.4.4-移植改动.md)。仓库根目录是 Gradle 工程，`TMessagesProj` 是核心模块，`TMessagesProj_AppStandalone` 负责 APK。子模块用 `.gitmodules` 与 Git 固定到指定提交，克隆后运行 `git submodule update --init --recursive`，不要用 `--remote` 漂移版本。
+- Windows 源码在 `D:\tg\tg13.4.4`，便携开发环境、缓存和临时文件放 `D:\tg\tools`，私有输入放 `D:\tg\private`，APK 放 `D:\tg\output`。旧参考源码是 `D:\tg\Telegram-Android`。只设置当前进程环境，保留开发工具。当前配置为 JDK 17、Gradle 9.9.2、AGP 9.5.2、SDK 36、Build Tools 36.0.0、CMake 3.22.1、主工程 NDK 27.2.12479018 和 Media3 NDK 28.2.13676358。Windows 的 WebRTC CMake 为头文件映射使用目录联接，其他主机使用上游符号链接。
+- 可覆盖安装的包名固定为 `com.smart.client`，显示名固定为 Smart，Java 包名沿用上游。升级时保证版本代码递增。当前由 `TelegramBuildAppPlugin` 将 `APP_VERSION_CODE` 乘 10，再按 `afat` 变体加 9。签名的公开证书 SHA-256 为 `ab8d3add51d0678ca92c17025e67347ff5190953463375bc2bb053d464babe67`。保留已有账号和数据。
+- 构建命令是 `./gradlew :TMessagesProj_AppStandalone:assembleAfatStandalone -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false --no-daemon --console=plain --max-workers=4`。Windows 可使用 D 盘安装的同版 `gradle.bat` 运行同样的任务。AGP 9 的 `resValues` 用于 `smart-firebase.gradle` 生成 Firebase 客户端资源。输出位置在 `TMessagesProj_AppStandalone/build/intermediates/apk/afat/standalone/app.apk`，验证后再复制改名。
+- 本机独立配置为 `D:\tg\private\telegram-api.properties`、`google-services.json`、`signing.properties` 和原 keystore。发布流水线的 `SMART_CLOUD_CONFIG` 和 `SMART_RELEASE_SIGNING` 已设置。仓库是公开的，禁止提交用户配置、令牌、签名私钥、服务账号文件、会话、数据库、构建目录和缓存，也禁止将这些内容写入日志或公开产物。
+
+## GitHub 上修改与构建
+
+- 在源码中查找入口并直接修改相应 Java、C++、资源或 Gradle 文件。保留上游布局和接口。若需要升级，记录新上游提交和子模块，先确认上游基线能构建，再逐项移植和验证，解决本清单涉及的行为回归。旧补丁方案只用于查历史。
+- 发布工作流为 `.github/workflows/build-smart-release.yml`。可在 `main` 手动运行，源码变更合入 `main` 时也可触发。先用临时配置和临时证书完成预编译，缓存 Android SDK 工具包、Gradle 依赖与原生 ccache。预编译成功并保存缓存后，正式任务还原同版本缓存，读取实际 Telegram 与 Firebase 客户端配置，然后用原 Smart 密钥签名。Android SDK 缓存键应匹配 SDK、Build Tools、两版 NDK 和 CMake，Gradle 键覆盖构建脚本和 Wrapper，ccache 键跟随原生源码树与工具链。配置和签名材料不进入缓存。依赖版本变化时更新键并由预编译生成新缓存。
+- 正式任务核对原签名、包名、版本、ARM64 ABI 和 16 KB ZIP 对齐。公开 Actions 保留加密产物 `Smart-arm64-encrypted-release`。用授权机器已有的私钥解密并校验 APK，再复制到 `D:\tg\output`。密钥和用户的实际客户端配置始终留在 Secrets 或本机私有目录。仅按当前任务授权推送、触发构建或测试设备。
+- 对不同修改列出实际改过的文件和原因。把源码检查、模拟测试、打包验签、真机实测区分开。涉及本机配置的输出只写是否存在和通过，避免读取登录验证码、两步验证密码及会话内容。
 
 ## 图标与开屏
 
@@ -26,7 +32,7 @@
 - 从 Android Manifest 删除允许其他 App 或浏览器通过隐式 Intent 打开 Smart 的 URL 入口。覆盖 tg://、t.me、telegram.me、telegram.dog 的 HTTP/HTTPS 关联，以及 tgb://、tonsite://、ton://transfer/…、tc://。移除游戏分数分享 Activity 的外部 URL 注册，应用内通过显式组件调用。Android 的对外应用查询声明和 Wear 服务的消息过滤器不属于浏览器链接入口。
 - 保留 App 内点链接的行为。聊天、设置和应用内 WebView 继续通过 Browser、LinkManager 或显式组件做内部路由，不能依赖已删除的外部注册。普通网页和原有外部浏览器选项继续按用户设置处理。
 - 保留扫码登录按钮、二维码中的 tg://login?token= 编码及 Telegram 服务端授权流程。二维码内容与 Android 对外协议注册独立。保留消息通知 PendingIntent 的显式入口、账号及会话或主题参数，以及前面规定的冷启动和已有会话行为。
-- 验收时检查签名 APK 合并后的 Manifest，并在设备查询中确认 Smart 不再是这些外部链接的处理应用。另测应用内链接、二维码生成及扫码授权、通知冷热启动和目标会话跳转。R17 真机已验证外部链接查询、内部设备页与添加账号页、二维码生成及倒计时，以及模拟通知点击。真实扫码授权和 FCM 投递在该次测试中未重测。
+- 验收时检查签名 APK 合并后的 Manifest，并在设备查询中确认 Smart 不接管这些系统外部链接。另测应用内链接、二维码生成及扫码授权、通知冷热启动和目标会话跳转。
 
 ## 登录、WEB Proxy 与推送
 
@@ -46,12 +52,31 @@
 - 文件搬迁后维护保存过的绝对路径和附件数据库。只重写属于 Smart 的已知旧路径，并验证目标实际存在。避免扫描全盘、读取会话内容或操作其他应用的文件。迁移和数据库更新要能重复执行，兼容中断恢复。
 - 下载动画贴纸和动画表情时，仅将 Smart 内部缓存落盘名的 `.tgs` 换成 `.gs`，处理 `.enc` 和 `.enc.key` 配套名称。保留 Telegram 媒体类型、下载请求、通知回调键、公开文件格式和贴纸导入导出兼容性。旧缓存只改 Smart 自有缓存里符合生成命名规则的文件，例如数字 ID 对或 32 位十六进制摘要。加密文件优先迁移对应密钥，目标冲突保留原文件。按存储卷保存迁移完成标记，已完成的卷启动时跳过扫描。检查写盘、读取、删除、缓存分类和数据库引用，确保聊天及收藏共用的动画加载链能按文件内容解码并逐帧播放。参考 `SmartStickerCache`、`FileLoader`、`FileLoadOperation`、`ImageLoader` 和 `CacheControlActivity`。
 
+## 改代码时的入口索引
+
+| 要改的功能 | 先看这些入口 |
+| --- | --- |
+| 启动、通知点击、最近任务 | `SmartWelcomeActivity`、`SmartEntryTapCounter`、`SmartEntrySession`、`SmartTelegramActivity`、`LaunchActivity`、`NotificationsController`、两份 `AndroidManifest` |
+| 内部链接 | `Browser`、`LinkManager`、`WebviewActivity` |
+| 二维码与两步验证 | `LoginActivity`、`SmartQrLoginDialog`、`SmartQrUiDiagnostics`、`TLRPC`、`ConnectionsManager` |
+| WebSocket 地址、保存和传输 | `ProxySettingsActivity`、`ProxySettings`、`WebProxyTransport` |
+| Firebase、系统通知和诊断 | `smart-firebase.gradle`、`GcmPushListenerService`、`PushListenerController`、`NotificationsController`、`SmartPushStatus`、`NotificationsSettingsActivity` |
+| 账号与存储迁移 | `ApplicationLoader`、`SmartStorage`、`SmartStorageMigration`、`UserConfig`、`FilePathDatabase`、原生 `ConnectionsManager.cpp` |
+| 动画缓存与自动清理 | `SmartStickerCache`、`FileLoader`、`FileLoadOperation`、`ImageLoader`、`CacheControlActivity`、`AutoDeleteMediaTask` |
+| 应用与状态栏图标 | `smart_launcher*`、`smart_logo*`、`smart_notification*`、`smart_styles.xml` 及清单中的引用 |
+
 ## 验收与交付
+
+13.4.4 的真机覆盖安装已确认原账号仍可访问。用户确认原 WEB Proxy 可联网、后台推送正常。本地回归另覆盖开屏三击与会话、模拟二维码流程和代理地址解析。真实扫码授权、代理握手抓取、完整迁移和通知点击的各分支需要单独安排设备用例。
 
 真机测试结束后，关闭本次测试专用的 ADB 服务，并确认端口已停止监听。
 
 1. 记录官方基线构建结果、移植后源文件变更和需要上游适配的差异。不要在旧 APK 上手工替换资源来代替修改源码。
 2. 检查最终 APK 的包名、显示名、ABI、版本、签名和对齐。检查产物与仓库均无服务端私钥。给出 APK 本机绝对路径和 SHA-256。
-3. 使用单独的测试环境验证首次安装和从 Smart R16 或更早版本的覆盖安装。检查原账号可直接进入、开屏布局及 5–10 秒切换、`All` 的快点及超时、桌面和通知冷热入口以及最近任务列表。
+3. 使用单独的测试环境验证首次安装和从当前已发行 Smart 版本的覆盖安装。检查原账号可直接进入、开屏布局及 5–10 秒切换、`All` 的快点及超时、桌面和通知冷热入口以及最近任务列表。
 4. 验证旧目录、旧账号文件、公开相册和贴纸缓存迁移。核对迁移前后文件内容校验，检查新保存使用新目录，新贴纸写成 `.gs` 并能播放。确认二次启动跳过已完成的重活。
 5. 验证标准登录与扫码登录、WEB Proxy 带路径、FCM 注册和后台真实来消息通知、缓存选项持久化及清理效果。只按授权使用真机和现有账户，不发送测试消息或改动真实账户设置。把源码核对、模拟测试和真机实测结果区分写明。未执行的用例说明原因。
+
+### 公开仓库的构建配置
+
+仓库省略上游随附的测试签名文件和 Firebase 客户端 JSON。Smart Standalone 的本地构建从同级 `private` 目录读取实际的 Firebase、Telegram 配置和签名属性，GitHub 预编译使用临时输入，正式发布从已有 Secrets 注入。若另外构建上游官方渠道的 APK，请自行提供对应渠道配置和签名。
