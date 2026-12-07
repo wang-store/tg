@@ -41,6 +41,16 @@ jobs:
       - name: Resolve Android SDK location
         id: sdk
         run: echo "root=${ANDROID_SDK_ROOT:-$ANDROID_HOME}" >> "$GITHUB_OUTPUT"
+      - name: Make preinstalled SDK packages writable for cache restore
+        env:
+          SMART_SDK_ROOT: ${{ steps.sdk.outputs.root }}
+        run: |
+          for package in platforms/android-36 build-tools/36.0.0 ndk/27.2.12479018 ndk/28.2.13676358 cmake/3.22.1; do
+            directory="${SMART_SDK_ROOT:?}/$package"
+            if [[ -d "$directory" ]]; then
+              sudo chown -R -- "$(id -u):$(id -g)" "$directory"
+            fi
+          done
       - name: Restore Android SDK packages
         id: sdk_cache
         uses: actions/cache/restore@v5
