@@ -248,35 +248,11 @@ jobs:
           awk -F= '$1=="APP_VERSION_NAME" {print $2}' gradle.properties | grep -Fx "$(sed -n "s/^package: .* versionName='\([^']*\)'.*/\1/p" "$RUNNER_TEMP/apk-badging.txt")"
           grep -E "^native-code: 'arm64-v8a'[[:space:]]*$" "$RUNNER_TEMP/apk-badging.txt"
           mkdir -p dist
-          export SMART_APK="$apk"
-          node <<'NODE'
-          const fs = require('node:fs');
-          const crypto = require('node:crypto');
-          const publicKey = [
-            "-----BEGIN PUBLIC KEY-----",
-            "MIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEA50J1i2VvVqnuHTt9ra/0",
-            "JELeZRVuxzCfeJ5RtIEh6xjOmNJ5XTldwM5tsp7voLzEdL9Ql7kzUwM6qJMqTzeK",
-            "6QCu4C4zGNJo3pjhOYYT7Fz0Ln8FYgd5K5dyMpbmQ5Gs7+2s1WwDoutgha1DH1YE",
-            "FsRw1WvSguWDj2/wCEfuojN3AYS7tpJ/3Fulv9B4bvscBCLUlqg1WE6LFtCEzi5n",
-            "q16vrV0oolL35ERd1pVYNHyq8FMSTF0vZ1hMzJ2kSJlGt9pJdBKYg8Qcq/eH4OaP",
-            "9Po+aYCvjZItt1ZdCHAPJPi//bA6EmeJllgwDbQaRukaLn4/MHJpJNP/DS8clGY3",
-            "K1M9Bp3UTZ/OTC4jKcMZLrdV2fieDGsQWCl7WH2O/iYEe76SyZMeY6Yuh2/ZwqZM",
-            "r6bn3f91IBK5a/ewkgvdiGfxZ8hmDLJh5+saUyX0+TkzKFl++/Vkpdltm1iA6EKs",
-            "wj0CUCZKQfdPv69qRm/ZGN/Ky1hrJbl+4p6NqhjTfMjHAgMBAAE=",
-            "-----END PUBLIC KEY-----",
-          ].join('\n');
-          const key = crypto.randomBytes(32);
-          const wrappedKey = crypto.publicEncrypt({ key: publicKey, oaepHash: 'sha256' }, key);
-          const nonce = crypto.randomBytes(12);
-          const cipher = crypto.createCipheriv('aes-256-gcm', key, nonce);
-          const apk = fs.readFileSync(process.env.SMART_APK);
-          const ciphertext = Buffer.concat([cipher.update(apk), cipher.final()]);
-          fs.writeFileSync('dist/Smart-arm64-release.enc', Buffer.concat([
-            Buffer.from('SMARTAPK'), wrappedKey, nonce, cipher.getAuthTag(), ciphertext,
-          ]));
-          NODE
-      - uses: actions/upload-artifact@v4
+          install -m 0644 "$apk" dist/Smart-arm64-release.apk
+          sha256sum dist/Smart-arm64-release.apk
+      - name: Upload standalone APK
+        uses: actions/upload-artifact@v7
         with:
-          name: Smart-arm64-encrypted-release
-          path: dist/Smart-arm64-release.enc
+          path: dist/Smart-arm64-release.apk
+          archive: false
           if-no-files-found: error
